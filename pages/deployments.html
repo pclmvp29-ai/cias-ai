@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deployment Monitoring | Smart CI/CD Monitor</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/dashboard.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark">CI</div>
+        <div class="brand-text">
+          <span class="brand-title">Smart CI/CD</span>
+          <span class="brand-subtitle">GitHub Actions Monitor</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section-label">Operations</div>
+        <a class="nav-link" href="../index.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Dashboard Overview</span>
+        </a>
+        <a class="nav-link active" href="./deployments.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Deployment Monitoring</span>
+        </a>
+        <a class="nav-link" href="./history.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Deployment History</span>
+        </a>
+
+        <div class="nav-section-label">Release &amp; Recovery</div>
+        <a class="nav-link" href="./versions.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>
+          <span>Version Tracking</span>
+        </a>
+        <a class="nav-link" href="./rollback.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          <span>Rollback Management</span>
+        </a>
+
+        <div class="nav-section-label">Documentation</div>
+        <a class="nav-link" href="./about.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>About Project</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="repo-pill-card">
+          <span class="repo-pill-label">Target Repository</span>
+          <span id="sidebarRepoName" class="repo-pill-name">Not Configured</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-wrapper">
+      <header class="top-header">
+        <div class="header-left">
+          <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Toggle Menu">Menu</button>
+          <div class="page-title-group">
+            <h1 class="page-title">Deployment Monitoring</h1>
+            <span class="page-subtitle">Live stage inspection, build/test verification &amp; failure diagnostics</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <div class="connection-indicator">
+            <span id="connectionDot" class="dot neutral"></span>
+            <span id="connectionText">Not Connected</span>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);cursor:pointer;">
+            <input type="checkbox" id="autoRefreshToggle" />
+            Auto-refresh
+          </label>
+          <button type="button" id="refreshDataBtn" class="btn btn-sm">Refresh</button>
+          <button type="button" id="themeToggleBtn" class="btn btn-sm">Light Mode</button>
+          <button type="button" id="openSettingsBtn" class="btn btn-primary btn-sm">Repo Settings</button>
+        </div>
+      </header>
+
+      <div id="globalLoadingBar" class="loading-bar hidden"></div>
+
+      <main class="main-content">
+        <div id="repoStatusBanner" class="alert hidden"></div>
+
+        <!-- Run Selector -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Inspected Workflow Execution</h2>
+              <p class="card-subtitle">Defaults to the latest run; choose any recent execution to inspect its stages</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <select id="runSelector" class="form-control" style="min-width:280px;">
+                <option value="">No workflow runs loaded</option>
+              </select>
+              <a id="openInGitHubBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm hidden">View on GitHub</a>
+            </div>
+          </div>
+          <div class="card-body" id="runMetaGrid">
+            <div class="empty-state">
+              <p class="empty-state-title">Waiting for Workflow Data</p>
+              <p class="empty-state-text">Configure a repository to inspect its latest GitHub Actions execution.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5-Stage Pipeline Tracker -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">5-Stage CI/CD Pipeline Status</h2>
+              <p class="card-subtitle">Status Legend: Green = Success | Red = Failed | Yellow = In Progress | Grey = Not Started</p>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="pipelineStagesContainer" class="pipeline-stages"></div>
+          </div>
+        </section>
+
+        <!-- Failure Diagnostics (Shown when failed) -->
+        <section id="failureDiagnosticsCard" class="card hidden">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title text-failed">Failure Diagnostics &amp; Error Details</h2>
+              <p class="card-subtitle">Failed jobs and steps detected by the CI/CD Decision Gate</p>
+            </div>
+          </div>
+          <div class="card-body" id="failureDiagnosticsBody"></div>
+        </section>
+
+        <!-- Detailed Jobs & Steps -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Jobs &amp; Step Execution Breakdown</h2>
+              <p class="card-subtitle">Granular step-level status retrieved from GitHub Actions Jobs API</p>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="jobsBreakdownContainer" class="job-list">
+              <div class="empty-state">No job execution details loaded.</div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="../js/github-api.js"></script>
+  <script src="../js/app.js"></script>
+  <script src="../js/deployments.js"></script>
+</body>
+</html>

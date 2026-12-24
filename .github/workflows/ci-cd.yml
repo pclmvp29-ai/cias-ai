@@ -1,0 +1,138 @@
+name: Smart CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Permissions required for official GitHub Pages deployment
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Prevent concurrent deployments from overwriting each other out of order
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  # =========================================================================
+  # STAGE 1 & STAGE 2: Source Code Management & Continuous Integration
+  # =========================================================================
+  source_and_ci:
+    name: "Stage 1 & 2: Source, Validation, Tests & Build"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: "Stage 1: Checkout latest source code"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Stage 2: Setup Python and Node.js runtime"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: "Stage 2: Setup Node.js for unit tests"
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: "Stage 2: Validate application files and YAML workflows"
+        run: python3 tests/validate_project.py
+
+      - name: "Stage 2: Run automated JavaScript unit tests"
+        run: node --test tests/test_dashboard_logic.mjs
+
+      - name: "Stage 2: Build verification and static site packaging"
+        run: |
+          python3 scripts/build.py \
+            --source . \
+            --output _site \
+            --sha "${{ github.sha }}" \
+            --branch "${{ github.ref_name }}" \
+            --run-id "${{ github.run_id }}" \
+            --run-number "${{ github.run_number }}" \
+            --actor "${{ github.actor }}" \
+            --event "${{ github.event_name }}" \
+            --workflow "ci-cd.yml" \
+            --mark-deployed
+
+      - name: "Stage 2: Upload verified GitHub Pages artifact"
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  # =========================================================================
+  # STAGE 3: Decision Making Gate
+  # =========================================================================
+  decision_gate:
+    name: "Stage 3: Deployment Decision Gate"
+    runs-on: ubuntu-latest
+    needs: source_and_ci
+    if: always() && github.event_name != 'pull_request'
+
+    steps:
+      - name: "Evaluate CI verification result"
+        run: |
+          CI_RESULT="${{ needs.source_and_ci.result }}"
+          echo "CI Verification Result: ${CI_RESULT}"
+          if [ "${CI_RESULT}" != "success" ]; then
+            echo "## Pipeline Halted at Decision Gate" >> "$GITHUB_STEP_SUMMARY"
+            echo "Deployment to GitHub Pages was **blocked** because Stage 1/2 verification ended with status: \`${CI_RESULT}\`." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Deployment blocked because CI validation, tests, or build verification failed."
+            exit 1
+          fi
+          echo "All validation, test, and build checks passed. Proceeding to Continuous Deployment."
+
+  # =========================================================================
+  # STAGE 4: Continuous Deployment to GitHub Pages
+  # =========================================================================
+  deploy_pages:
+    name: "Stage 4: Deploy to GitHub Pages"
+    runs-on: ubuntu-latest
+    needs: [source_and_ci, decision_gate]
+    if: needs.source_and_ci.result == 'success' && needs.decision_gate.result == 'success'
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: "Deploy verified build to GitHub Pages"
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  # =========================================================================
+  # STAGE 5: Monitoring & Audit Recording
+  # =========================================================================
+  monitoring_summary:
+    name: "Stage 5: Monitoring & Execution Audit"
+    runs-on: ubuntu-latest
+    needs: [source_and_ci, decision_gate, deploy_pages]
+    if: always()
+
+    steps:
+      - name: "Record workflow execution summary"
+        run: |
+          {
+            echo "## Smart CI/CD Pipeline Execution Report"
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Run ID | \`${{ github.run_id }}\` (#${{ github.run_number }}) |"
+            echo "| Commit SHA | \`${{ github.sha }}\` |"
+            echo "| Branch | \`${{ github.ref_name }}\` |"
+            echo "| Event | \`${{ github.event_name }}\` |"
+            echo "| Triggered By | @${{ github.actor }} |"
+            echo "| Stage 1 & 2 (CI/Build/Test) | \`${{ needs.source_and_ci.result }}\` |"
+            echo "| Stage 3 (Decision Gate) | \`${{ needs.decision_gate.result }}\` |"
+            echo "| Stage 4 (GitHub Pages Deploy) | \`${{ needs.deploy_pages.result }}\` |"
+            echo "| Live URL | ${{ needs.deploy_pages.outputs.page_url || 'Not deployed' }} |"
+          } >> "$GITHUB_STEP_SUMMARY"

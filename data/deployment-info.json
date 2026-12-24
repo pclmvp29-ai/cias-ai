@@ -1,0 +1,16 @@
+{
+  "deployed": false,
+  "message": "Not yet deployed via GitHub Actions. Push to main to trigger the CI/CD pipeline.",
+  "commit_sha": null,
+  "short_sha": null,
+  "commit_message": null,
+  "branch": null,
+  "run_id": null,
+  "run_number": null,
+  "actor": null,
+  "event": null,
+  "workflow": null,
+  "is_rollback": false,
+  "rollback_reason": null,
+  "deployed_at": null
+}

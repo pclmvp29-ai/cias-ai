@@ -1,0 +1,24 @@
+# Build & GitHub Pages output
+_site/
+dist/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+*.swp
+*.swo
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local environment / secrets (never commit tokens)
+.env
+.env.local
+*.pem
+*.key
+
+# Distribution archives
+*.zip
+

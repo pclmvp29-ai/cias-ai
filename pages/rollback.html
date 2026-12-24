@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rollback Management | Smart CI/CD Monitor</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/dashboard.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark">CI</div>
+        <div class="brand-text">
+          <span class="brand-title">Smart CI/CD</span>
+          <span class="brand-subtitle">GitHub Actions Monitor</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section-label">Operations</div>
+        <a class="nav-link" href="../index.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Dashboard Overview</span>
+        </a>
+        <a class="nav-link" href="./deployments.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Deployment Monitoring</span>
+        </a>
+        <a class="nav-link" href="./history.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Deployment History</span>
+        </a>
+
+        <div class="nav-section-label">Release &amp; Recovery</div>
+        <a class="nav-link" href="./versions.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>
+          <span>Version Tracking</span>
+        </a>
+        <a class="nav-link active" href="./rollback.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          <span>Rollback Management</span>
+        </a>
+
+        <div class="nav-section-label">Documentation</div>
+        <a class="nav-link" href="./about.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>About Project</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="repo-pill-card">
+          <span class="repo-pill-label">Target Repository</span>
+          <span id="sidebarRepoName" class="repo-pill-name">Not Configured</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-wrapper">
+      <header class="top-header">
+        <div class="header-left">
+          <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Toggle Menu">Menu</button>
+          <div class="page-title-group">
+            <h1 class="page-title">Rollback Management</h1>
+            <span class="page-subtitle">Trigger genuine GitHub Actions rollbacks to previously verified versions</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <div class="connection-indicator">
+            <span id="connectionDot" class="dot neutral"></span>
+            <span id="connectionText">Not Connected</span>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);cursor:pointer;">
+            <input type="checkbox" id="autoRefreshToggle" />
+            Auto-refresh
+          </label>
+          <button type="button" id="refreshDataBtn" class="btn btn-sm">Refresh</button>
+          <button type="button" id="themeToggleBtn" class="btn btn-sm">Light Mode</button>
+          <button type="button" id="openSettingsBtn" class="btn btn-primary btn-sm">Repo Settings</button>
+        </div>
+      </header>
+
+      <div id="globalLoadingBar" class="loading-bar hidden"></div>
+
+      <main class="main-content">
+        <div id="repoStatusBanner" class="alert hidden"></div>
+
+        <!-- Token / Permission Notice -->
+        <div id="rollbackAuthNotice" class="alert alert-info">
+          <div class="alert-content">
+            <div class="alert-title">GitHub Actions Dispatch Permissions</div>
+            <p id="rollbackAuthText" class="alert-text">
+              Checking browser authentication state...
+            </p>
+          </div>
+          <button type="button" id="configureTokenBtn" class="btn btn-sm">Configure Token</button>
+        </div>
+
+        <!-- Rollback Form & Active Status -->
+        <section class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Initiate Version Rollback</h2>
+                <p class="card-subtitle">Only commits with a prior successful CI/CD deployment are eligible</p>
+              </div>
+            </div>
+            <div class="card-body" style="display:flex;flex-direction:column;gap:14px;">
+              <div class="form-group">
+                <label class="form-label" for="rollbackTargetSelect">Select Previously Successful Version</label>
+                <select id="rollbackTargetSelect" class="form-control">
+                  <option value="">-- Select a verified successful version --</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="rollbackShaInput">Or Enter Target Commit SHA</label>
+                <input id="rollbackShaInput" type="text" class="form-control mono" placeholder="7 to 40 character Git commit SHA" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="rollbackReasonInput">Rollback Reason (Recorded in Audit Log)</label>
+                <input id="rollbackReasonInput" type="text" class="form-control" placeholder="e.g. Revert regression introduced in latest build" />
+              </div>
+              <div id="rollbackValidationMsg" class="alert hidden"></div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <button type="button" id="requestRollbackBtn" class="btn btn-danger">Trigger Rollback Deployment</button>
+                <a id="manualGitHubDispatchLink" href="#" target="_blank" rel="noopener noreferrer" class="btn hidden">Open GitHub Actions Dispatch</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Rollback Execution Monitor</h2>
+                <p class="card-subtitle">Live status of triggered <code>rollback.yml</code> workflow runs</p>
+              </div>
+            </div>
+            <div class="card-body" id="rollbackExecutionBox">
+              <div class="empty-state">
+                <p class="empty-state-title">No Rollback Dispatched in This Session</p>
+                <p class="empty-state-text">Select a verified commit and confirm rollback to trigger <code>rollback.yml</code> on GitHub Actions.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Eligible Successful Versions Table -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Eligible Rollback Targets (Successful Deployments)</h2>
+              <p class="card-subtitle">Verified commits available for immediate restoration</p>
+            </div>
+          </div>
+          <div class="table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Deployment ID</th>
+                  <th>Commit SHA</th>
+                  <th>Commit Message</th>
+                  <th>Branch</th>
+                  <th>Deployed At</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="eligibleVersionsBody">
+                <tr>
+                  <td colspan="7" class="empty-state">No successful deployments loaded yet.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Rollback Audit History -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Rollback Execution History</h2>
+              <p class="card-subtitle">Past runs of <code>.github/workflows/rollback.yml</code></p>
+            </div>
+          </div>
+          <div class="table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Run ID</th>
+                  <th>Target / Head SHA</th>
+                  <th>Triggered By</th>
+                  <th>Timestamp</th>
+                  <th>Duration</th>
+                  <th>Status</th>
+                  <th>GitHub Link</th>
+                </tr>
+              </thead>
+              <tbody id="rollbackHistoryBody">
+                <tr>
+                  <td colspan="7" class="empty-state">No rollback runs recorded yet.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Rollback Confirmation Modal -->
+  <div id="rollbackConfirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rollbackConfirmTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="rollbackConfirmTitle" class="modal-title">Confirm Rollback Deployment</h3>
+        <button type="button" class="btn btn-sm" id="cancelRollbackModalBtn">Cancel</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="alert alert-warning">
+          <div class="alert-content">
+            <div class="alert-title">Production Redeployment Action</div>
+            <p class="alert-text">
+              This will trigger <code>.github/workflows/rollback.yml</code> via GitHub Actions <code>workflow_dispatch</code> to verify, rebuild, and redeploy the selected commit to GitHub Pages.
+            </p>
+          </div>
+        </div>
+        <div id="rollbackConfirmDetails" class="kv-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="dismissRollbackBtn">Abort</button>
+        <button type="button" class="btn btn-danger" id="confirmRollbackBtn">Confirm &amp; Dispatch Rollback</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../js/github-api.js"></script>
+  <script src="../js/app.js"></script>
+  <script src="../js/rollback.js"></script>
+</body>
+</html>

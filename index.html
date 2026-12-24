@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Overview | Smart CI/CD Monitor</title>
+  <link rel="stylesheet" href="./css/style.css" />
+  <link rel="stylesheet" href="./css/dashboard.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark">CI</div>
+        <div class="brand-text">
+          <span class="brand-title">Smart CI/CD</span>
+          <span class="brand-subtitle">GitHub Actions Monitor</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section-label">Operations</div>
+        <a class="nav-link active" href="./index.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Dashboard Overview</span>
+        </a>
+        <a class="nav-link" href="./pages/deployments.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Deployment Monitoring</span>
+        </a>
+        <a class="nav-link" href="./pages/history.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Deployment History</span>
+        </a>
+
+        <div class="nav-section-label">Release &amp; Recovery</div>
+        <a class="nav-link" href="./pages/versions.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>
+          <span>Version Tracking</span>
+        </a>
+        <a class="nav-link" href="./pages/rollback.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          <span>Rollback Management</span>
+        </a>
+
+        <div class="nav-section-label">Documentation</div>
+        <a class="nav-link" href="./pages/about.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>About Project</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="repo-pill-card">
+          <span class="repo-pill-label">Target Repository</span>
+          <span id="sidebarRepoName" class="repo-pill-name">Not Configured</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-wrapper">
+      <header class="top-header">
+        <div class="header-left">
+          <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Toggle Menu">Menu</button>
+          <div class="page-title-group">
+            <h1 class="page-title">CI/CD Dashboard Overview</h1>
+            <span class="page-subtitle">Real-time GitHub Actions build, test, deployment &amp; version metrics</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <div class="connection-indicator">
+            <span id="connectionDot" class="dot neutral"></span>
+            <span id="connectionText">Not Connected</span>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);cursor:pointer;">
+            <input type="checkbox" id="autoRefreshToggle" />
+            Auto-refresh
+          </label>
+          <button type="button" id="refreshDataBtn" class="btn btn-sm">Refresh</button>
+          <button type="button" id="themeToggleBtn" class="btn btn-sm">Light Mode</button>
+          <button type="button" id="openSettingsBtn" class="btn btn-primary btn-sm">Repo Settings</button>
+        </div>
+      </header>
+
+      <div id="globalLoadingBar" class="loading-bar hidden"></div>
+
+      <main class="main-content">
+        <div id="repoStatusBanner" class="alert hidden"></div>
+
+        <!-- KPI Summary Cards -->
+        <section class="kpi-grid" aria-label="Deployment Key Metrics">
+          <article class="kpi-card">
+            <span class="kpi-label">Total Deployments</span>
+            <span id="kpiTotal" class="kpi-value">—</span>
+            <span id="kpiTotalMeta" class="kpi-meta">Workflow executions tracked</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Successful Deployments</span>
+            <span id="kpiSuccess" class="kpi-value text-success">—</span>
+            <span class="kpi-meta">Verified &amp; published</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Failed Deployments</span>
+            <span id="kpiFailed" class="kpi-value text-failed">—</span>
+            <span class="kpi-meta">Blocked by decision gate</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Overall Success Rate</span>
+            <span id="kpiRate" class="kpi-value">—</span>
+            <span id="kpiRateMeta" class="kpi-meta">Completed pipeline runs</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Current Deployed Version</span>
+            <span id="kpiCurrentVersion" class="kpi-value mono">—</span>
+            <span id="kpiVersionMeta" class="kpi-meta">Git commit SHA</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Last Deployment Time</span>
+            <span id="kpiLastTime" class="kpi-value" style="font-size:16px;">—</span>
+            <span id="kpiLastMeta" class="kpi-meta">Latest workflow trigger</span>
+          </article>
+        </section>
+
+        <!-- Charts Row -->
+        <section class="grid-3-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Recent Pipeline Executions &amp; Duration</h2>
+                <p class="card-subtitle">Execution duration (seconds) across the latest 12 workflow runs</p>
+              </div>
+              <a href="./pages/deployments.html" class="btn btn-sm">Monitor Live</a>
+            </div>
+            <div class="card-body">
+              <div class="chart-wrapper">
+                <canvas id="durationChart" class="chart-canvas"></canvas>
+              </div>
+              <div class="chart-legend">
+                <span class="legend-item"><span class="dot success"></span>Success</span>
+                <span class="legend-item"><span class="dot failed"></span>Failed</span>
+                <span class="legend-item"><span class="dot progress"></span>In Progress</span>
+                <span class="legend-item"><span class="dot neutral"></span>Cancelled / Queued</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Deployment Outcome Breakdown</h2>
+                <p class="card-subtitle">Status distribution of fetched GitHub Actions runs</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="chart-wrapper">
+                <canvas id="outcomeChart" class="chart-canvas"></canvas>
+              </div>
+              <div id="outcomeSummaryText" class="chart-legend"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Latest Run & Active Version -->
+        <section class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Latest Workflow Execution</h2>
+                <p class="card-subtitle">Build, test, and deployment gate status</p>
+              </div>
+              <span id="latestRunBadge"></span>
+            </div>
+            <div class="card-body" id="latestRunSummary">
+              <div class="empty-state">
+                <p class="empty-state-title">No workflow execution loaded</p>
+                <p class="empty-state-text">Connect your GitHub repository to view real-time pipeline status.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Active &amp; Previous Versions</h2>
+                <p class="card-subtitle">Tracked by Git commit SHA</p>
+              </div>
+              <a href="./pages/rollback.html" class="btn btn-sm">Rollback Console</a>
+            </div>
+            <div class="card-body" id="versionSnapshotBox">
+              <div class="empty-state">
+                <p class="empty-state-title">No version records available</p>
+                <p class="empty-state-text">Successful deployments will appear here with commit metadata.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Recent Deployments Table -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Recent Deployments</h2>
+              <p class="card-subtitle">Latest 8 GitHub Actions runs across CI/CD and Rollback workflows</p>
+            </div>
+            <a href="./pages/history.html" class="btn btn-sm">View Full History</a>
+          </div>
+          <div class="table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Deployment ID</th>
+                  <th>Type</th>
+                  <th>Commit SHA</th>
+                  <th>Commit Message</th>
+                  <th>Branch</th>
+                  <th>Build</th>
+                  <th>Deploy</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody id="recentDeploymentsBody">
+                <tr>
+                  <td colspan="8" class="empty-state">Connect a GitHub repository to display recent deployments.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="./js/github-api.js"></script>
+  <script src="./js/app.js"></script>
+  <script src="./js/dashboard.js"></script>
+</body>
+</html>

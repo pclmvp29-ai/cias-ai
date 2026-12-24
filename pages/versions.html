@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Version Tracking | Smart CI/CD Monitor</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/dashboard.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark">CI</div>
+        <div class="brand-text">
+          <span class="brand-title">Smart CI/CD</span>
+          <span class="brand-subtitle">GitHub Actions Monitor</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section-label">Operations</div>
+        <a class="nav-link" href="../index.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Dashboard Overview</span>
+        </a>
+        <a class="nav-link" href="./deployments.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Deployment Monitoring</span>
+        </a>
+        <a class="nav-link" href="./history.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Deployment History</span>
+        </a>
+
+        <div class="nav-section-label">Release &amp; Recovery</div>
+        <a class="nav-link active" href="./versions.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>
+          <span>Version Tracking</span>
+        </a>
+        <a class="nav-link" href="./rollback.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          <span>Rollback Management</span>
+        </a>
+
+        <div class="nav-section-label">Documentation</div>
+        <a class="nav-link" href="./about.html">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>About Project</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="repo-pill-card">
+          <span class="repo-pill-label">Target Repository</span>
+          <span id="sidebarRepoName" class="repo-pill-name">Not Configured</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-wrapper">
+      <header class="top-header">
+        <div class="header-left">
+          <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Toggle Menu">Menu</button>
+          <div class="page-title-group">
+            <h1 class="page-title">Version Tracking</h1>
+            <span class="page-subtitle">Trace active &amp; historical releases using Git commit SHAs</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <div class="connection-indicator">
+            <span id="connectionDot" class="dot neutral"></span>
+            <span id="connectionText">Not Connected</span>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);cursor:pointer;">
+            <input type="checkbox" id="autoRefreshToggle" />
+            Auto-refresh
+          </label>
+          <button type="button" id="refreshDataBtn" class="btn btn-sm">Refresh</button>
+          <button type="button" id="themeToggleBtn" class="btn btn-sm">Light Mode</button>
+          <button type="button" id="openSettingsBtn" class="btn btn-primary btn-sm">Repo Settings</button>
+        </div>
+      </header>
+
+      <div id="globalLoadingBar" class="loading-bar hidden"></div>
+
+      <main class="main-content">
+        <div id="repoStatusBanner" class="alert hidden"></div>
+
+        <!-- Current vs Previous Deployed Commit -->
+        <section class="version-compare-grid">
+          <article class="version-box current">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span class="badge badge-success"><span class="dot success"></span>Currently Deployed Commit</span>
+              <span id="currentVersionSource" class="text-muted" style="font-size:12px;">—</span>
+            </div>
+            <div id="currentVersionDetails" class="kv-list">
+              <span class="kv-key">Commit SHA</span><span class="kv-val">—</span>
+              <span class="kv-key">Message</span><span class="kv-val">—</span>
+              <span class="kv-key">Deployed At</span><span class="kv-val">—</span>
+            </div>
+          </article>
+
+          <article class="version-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span class="badge badge-neutral"><span class="dot neutral"></span>Previously Deployed Commit</span>
+              <a id="compareCommitsLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm hidden">Compare Diff</a>
+            </div>
+            <div id="previousVersionDetails" class="kv-list">
+              <span class="kv-key">Commit SHA</span><span class="kv-val">—</span>
+              <span class="kv-key">Message</span><span class="kv-val">—</span>
+              <span class="kv-key">Deployed At</span><span class="kv-val">—</span>
+            </div>
+          </article>
+        </section>
+
+        <!-- Version Timeline -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Deployed Version Timeline</h2>
+              <p class="card-subtitle">Chronological list of verified commits deployed via GitHub Actions</p>
+            </div>
+            <a href="./rollback.html" class="btn btn-sm">Go to Rollback</a>
+          </div>
+          <div class="card-body">
+            <div id="versionTimeline" class="timeline">
+              <div class="empty-state">No deployed versions found yet.</div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="../js/github-api.js"></script>
+  <script src="../js/app.js"></script>
+  <script src="../js/versions.js"></script>
+</body>
+</html>

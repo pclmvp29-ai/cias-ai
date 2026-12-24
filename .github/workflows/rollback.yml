@@ -1,0 +1,212 @@
+name: Rollback Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: "Git commit SHA of a previously successful deployment (7-40 hex chars)"
+        required: true
+        type: string
+      reason:
+        description: "Reason for rolling back to this version"
+        required: false
+        default: "Manual rollback triggered from Smart CI/CD Dashboard"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  # =========================================================================
+  # ROLLBACK STEP 1: Verify Commit Existence & Prior Successful Deployment
+  # =========================================================================
+  verify_rollback_target:
+    name: "Verify Rollback Target Commit"
+    runs-on: ubuntu-latest
+    outputs:
+      full_sha: ${{ steps.validate.outputs.full_sha }}
+      commit_message: ${{ steps.validate.outputs.commit_message }}
+
+    steps:
+      - name: "Checkout full git history"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Setup Python 3.12"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: "Validate commit SHA and confirm prior successful CI/CD run"
+        id: validate
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import urllib.request
+
+          target = os.environ.get("TARGET_SHA", "").strip()
+          if not re.fullmatch(r"[0-9a-fA-F]{7,40}", target):
+              print(f"::error::Invalid commit SHA format: '{target}'. Expected 7-40 hex characters.")
+              sys.exit(1)
+
+          # 1. Verify commit exists in git history
+          try:
+              full_sha = subprocess.check_output(
+                  ["git", "rev-parse", "--verify", f"{target}^{{commit}}"],
+                  text=True,
+                  stderr=subprocess.STDOUT,
+              ).strip()
+              commit_msg = subprocess.check_output(
+                  ["git", "log", "-1", "--pretty=%s", full_sha],
+                  text=True,
+              ).strip()
+          except subprocess.CalledProcessError as exc:
+              print(f"::error::Commit '{target}' does not exist in this repository: {exc.output}")
+              sys.exit(1)
+
+          # 2. Verify via GitHub Actions API that this commit had a successful CI/CD run
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          api_url = f"https://api.github.com/repos/{repo}/actions/runs?head_sha={full_sha}&status=completed&per_page=30"
+
+          req = urllib.request.Request(
+              api_url,
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {token}",
+                  "X-GitHub-Api-Version": "2022-11-28",
+              },
+          )
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              data = json.loads(resp.read().decode("utf-8"))
+
+          runs = data.get("workflow_runs", [])
+          successful_ci = [
+              r for r in runs
+              if r.get("conclusion") == "success"
+              and not (r.get("path", "").endswith("rollback.yml"))
+          ]
+
+          if not successful_ci:
+              print(
+                  f"::error::Rollback blocked: Commit {full_sha[:7]} has no previously successful CI/CD workflow run."
+              )
+              sys.exit(1)
+
+          print(f"Verified target commit {full_sha} ({commit_msg}) with {len(successful_ci)} successful run(s).")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"full_sha={full_sha}\n")
+              fh.write(f"commit_message={commit_msg}\n")
+          PY
+
+  # =========================================================================
+  # ROLLBACK STEP 2: Checkout, Verify & Package Selected Historical Version
+  # =========================================================================
+  build_rollback:
+    name: "Build Selected Rollback Version"
+    runs-on: ubuntu-latest
+    needs: verify_rollback_target
+
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Setup Python 3.12"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: "Preserve build script and switch to target commit"
+        env:
+          FULL_SHA: ${{ needs.verify_rollback_target.outputs.full_sha }}
+        run: |
+          cp scripts/build.py /tmp/rollback_build.py
+          git checkout "${FULL_SHA}"
+
+      - name: "Build and verify rollback artifact"
+        env:
+          FULL_SHA: ${{ needs.verify_rollback_target.outputs.full_sha }}
+          COMMIT_MSG: ${{ needs.verify_rollback_target.outputs.commit_message }}
+          ROLLBACK_REASON: ${{ inputs.reason }}
+        run: |
+          python3 /tmp/rollback_build.py \
+            --source . \
+            --output _site \
+            --sha "${FULL_SHA}" \
+            --commit-message "${COMMIT_MSG}" \
+            --branch "${{ github.ref_name }}" \
+            --run-id "${{ github.run_id }}" \
+            --run-number "${{ github.run_number }}" \
+            --actor "${{ github.actor }}" \
+            --event "workflow_dispatch" \
+            --workflow "rollback.yml" \
+            --is-rollback \
+            --rollback-reason "${ROLLBACK_REASON}" \
+            --mark-deployed
+
+      - name: "Upload rollback Pages artifact"
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  # =========================================================================
+  # ROLLBACK STEP 3: Deploy Selected Version to GitHub Pages
+  # =========================================================================
+  deploy_rollback:
+    name: "Deploy Rollback to GitHub Pages"
+    runs-on: ubuntu-latest
+    needs: [verify_rollback_target, build_rollback]
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: "Publish rollback artifact to GitHub Pages"
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  # =========================================================================
+  # ROLLBACK STEP 4: Record Rollback Operation
+  # =========================================================================
+  record_rollback_audit:
+    name: "Record Rollback Audit Summary"
+    runs-on: ubuntu-latest
+    needs: [verify_rollback_target, build_rollback, deploy_rollback]
+    if: always()
+
+    steps:
+      - name: "Write Rollback Audit Report"
+        run: |
+          {
+            echo "## Rollback Operation Audit Report"
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Rollback Run ID | \`${{ github.run_id }}\` (#${{ github.run_number }}) |"
+            echo "| Target Commit SHA | \`${{ needs.verify_rollback_target.outputs.full_sha || inputs.target_sha }}\` |"
+            echo "| Reason | ${{ inputs.reason }} |"
+            echo "| Triggered By | @${{ github.actor }} |"
+            echo "| Verification Status | \`${{ needs.verify_rollback_target.result }}\` |"
+            echo "| Build Status | \`${{ needs.build_rollback.result }}\` |"
+            echo "| Deployment Status | \`${{ needs.deploy_rollback.result }}\` |"
+            echo "| Live URL | ${{ needs.deploy_rollback.outputs.page_url || 'Not deployed' }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
