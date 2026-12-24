@@ -13,6 +13,8 @@
 
   const STORAGE_KEYS = {
     CONFIG: "smart_cicd_repo_config",
+    USER_SESSION: "smart_cicd_user_session",
+    USER_LOCAL: "smart_cicd_user_persisted",
     TOKEN_SESSION: "smart_cicd_gh_token",
     TOKEN_LOCAL: "smart_cicd_gh_token_persisted",
     THEME: "smart_cicd_theme",
@@ -133,6 +135,126 @@
     if (typeof localStorage !== "undefined") {
       localStorage.removeItem(STORAGE_KEYS.TOKEN_LOCAL);
     }
+  }
+
+  function resetConfig() {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(STORAGE_KEYS.CONFIG);
+    }
+  }
+
+  function getUserSession() {
+    const readFrom = (store) => {
+      if (!store) return null;
+      try {
+        const raw = store.getItem(STORAGE_KEYS.USER_SESSION) || store.getItem(STORAGE_KEYS.USER_LOCAL);
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        return null;
+      }
+    };
+    return readFrom(typeof sessionStorage !== "undefined" ? sessionStorage : null) ||
+      readFrom(typeof localStorage !== "undefined" ? localStorage : null);
+  }
+
+  function saveUserSession(sessionData, persistInBrowser) {
+    clearUserSession();
+    if (!sessionData || !sessionData.user) return null;
+    const payload = JSON.stringify(sessionData);
+    if (persistInBrowser && typeof localStorage !== "undefined") {
+      localStorage.setItem(STORAGE_KEYS.USER_LOCAL, payload);
+    } else if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(STORAGE_KEYS.USER_SESSION, payload);
+    }
+    return sessionData;
+  }
+
+  function clearUserSession() {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem(STORAGE_KEYS.USER_SESSION);
+    }
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(STORAGE_KEYS.USER_LOCAL);
+    }
+  }
+
+  function normalizeRepoItem(raw) {
+    if (!raw) return null;
+    return {
+      owner: (raw.owner && raw.owner.login) || "",
+      name: raw.name || "",
+      fullName: raw.full_name || "",
+      isPrivate: Boolean(raw.private),
+      defaultBranch: raw.default_branch || "main",
+      updatedAt: raw.updated_at || null,
+      htmlUrl: raw.html_url || ""
+    };
+  }
+
+  /**
+   * Signs into a specific GitHub user account (via PAT or public username)
+   * and fetches all repositories owned by or accessible to that user.
+   */
+  async function fetchGitHubUserAndRepos(username, token) {
+    const cleanUser = (username || "").trim();
+    const cleanToken = (token || "").trim();
+
+    if (!cleanUser && !cleanToken) {
+      throw new GitHubApiError("Enter your GitHub username or Personal Access Token to connect.", 400);
+    }
+
+    let userProfile;
+    let rawRepos = [];
+
+    if (cleanToken && (!cleanUser)) {
+      const userRes = await fetchJson("https://api.github.com/user", cleanToken);
+      userProfile = userRes.data;
+      const reposRes = await fetchJson(
+        "https://api.github.com/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator",
+        cleanToken
+      );
+      rawRepos = Array.isArray(reposRes.data) ? reposRes.data : [];
+    } else if (cleanToken && cleanUser) {
+      // Check if token belongs to cleanUser; if so fetch private + public repos via /user/repos
+      const meRes = await fetchJson("https://api.github.com/user", cleanToken);
+      if (meRes.data && meRes.data.login && meRes.data.login.toLowerCase() === cleanUser.toLowerCase()) {
+        userProfile = meRes.data;
+        const reposRes = await fetchJson(
+          "https://api.github.com/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator",
+          cleanToken
+        );
+        rawRepos = Array.isArray(reposRes.data) ? reposRes.data : [];
+      } else {
+        const userRes = await fetchJson(`https://api.github.com/users/${encodeURIComponent(cleanUser)}`, cleanToken);
+        userProfile = userRes.data;
+        const reposRes = await fetchJson(
+          `https://api.github.com/users/${encodeURIComponent(cleanUser)}/repos?sort=updated&per_page=100&type=owner`,
+          cleanToken
+        );
+        rawRepos = Array.isArray(reposRes.data) ? reposRes.data : [];
+      }
+    } else {
+      const userRes = await fetchJson(`https://api.github.com/users/${encodeURIComponent(cleanUser)}`, "");
+      userProfile = userRes.data;
+      const reposRes = await fetchJson(
+        `https://api.github.com/users/${encodeURIComponent(cleanUser)}/repos?sort=updated&per_page=100&type=owner`,
+        ""
+      );
+      rawRepos = Array.isArray(reposRes.data) ? reposRes.data : [];
+    }
+
+    const user = {
+      login: userProfile.login,
+      name: userProfile.name || userProfile.login,
+      avatarUrl: userProfile.avatar_url || "",
+      htmlUrl: userProfile.html_url || `https://github.com/${userProfile.login}`
+    };
+
+    const repos = rawRepos
+      .map(normalizeRepoItem)
+      .filter((r) => r && r.owner && r.name);
+
+    return { user, repos };
   }
 
   /**
@@ -820,10 +942,16 @@
     detectGitHubPagesRepo,
     getConfig,
     saveConfig,
+    resetConfig,
     isRepoConfigured,
     getAuthToken,
     saveAuthToken,
     clearAuthToken,
+    getUserSession,
+    saveUserSession,
+    clearUserSession,
+    normalizeRepoItem,
+    fetchGitHubUserAndRepos,
     normalizeStatus,
     getStatusLabel,
     isValidCommitSha,

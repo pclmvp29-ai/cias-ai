@@ -219,3 +219,28 @@ test("triggerRollbackWorkflow refuses execution when token is missing instead of
     /Missing GitHub Personal Access Token/
   );
 });
+
+test("normalizeRepoItem extracts owner, name, privacy, and default branch", () => {
+  const item = GitHubCICD.normalizeRepoItem({
+    name: "portfolio",
+    full_name: "student/portfolio",
+    private: true,
+    default_branch: "main",
+    owner: { login: "student" },
+    updated_at: "2026-12-24T05:00:00Z"
+  });
+
+  assert.equal(item.owner, "student");
+  assert.equal(item.name, "portfolio");
+  assert.equal(item.fullName, "student/portfolio");
+  assert.equal(item.isPrivate, true);
+  assert.equal(item.defaultBranch, "main");
+});
+
+test("fetchGitHubUserAndRepos rejects empty username and token", async () => {
+  await assert.rejects(
+    () => GitHubCICD.fetchGitHubUserAndRepos("", ""),
+    /Enter your GitHub username or Personal Access Token/
+  );
+});
+
